@@ -75,6 +75,9 @@ frappe.ui.form.on("Subcontract Work Order", {
     },
     items_add(frm) {
         calculate_totals(frm);
+    },
+    discount_amount(frm) {
+        calculate_taxes(frm);
     }
 });
 
@@ -160,7 +163,14 @@ function calculate_totals(frm) {
 }
 
 function calculate_taxes(frm) {
-    let net_total = frm.doc.total_currency || 0;
+    let net_total = (frm.doc.total_currency || 0) - (frm.doc.discount_amount || 0);
+    if (net_total < 0) {
+        frappe.msgprint(__("Discount Amount cannot be more than the Total Amount"));
+        frm.doc.discount_amount = 0;
+        frm.refresh_field("discount_amount");
+        net_total = frm.doc.total_currency || 0;
+    }
+    frm.set_value("net_total", net_total);
     let running_total = net_total;
 
     let added = 0;

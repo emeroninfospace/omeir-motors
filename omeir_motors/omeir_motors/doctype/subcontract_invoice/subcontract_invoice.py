@@ -94,8 +94,8 @@ class SubcontractInvoice(Document):
 
         gl_entries.append(frappe._dict({
             "account": expense_account,
-            "debit": self.total_amount,
-            "debit_in_account_currency": self.total_amount,
+            "debit": self.net_total,
+            "debit_in_account_currency": self.net_total,
             "against": payable_account,
             "voucher_type": self.doctype,
             "voucher_no": self.name,
@@ -137,6 +137,10 @@ class SubcontractInvoice(Document):
             "project": self.project
         }))
 
+        if self.narration:
+            for gle in gl_entries:
+                gle.remarks = self.narration
+
         make_gl_entries(gl_entries)
 
     def calculate_totals(self):
@@ -148,13 +152,15 @@ class SubcontractInvoice(Document):
             self.total_quantity += item.quantity or 0
             self.total_amount += item.amount or 0
 
+        self.net_total = get_net_total(self.total_amount, self.discount_amount)
+
     def calculate_taxes(self):
         added = 0
         deducted = 0
 
         for tax in self.purchase_taxes_and_charges:
             if tax.charge_type == "On Net Total":
-                tax.tax_amount = flt((self.total_amount * (tax.rate or 0)) / 100, 2)
+                tax.tax_amount = flt((self.net_total * (tax.rate or 0)) / 100, 2)
 
             if tax.add_deduct_tax == "Add":
                 added += flt(tax.tax_amount or 0, 2)
@@ -164,7 +170,14 @@ class SubcontractInvoice(Document):
         self.taxes_and_charges_added = flt(added, 2)
         self.taxes_and_charges_deducted = flt(deducted, 2)
         self.total_taxes_and_charges = flt(added - deducted, 2)
-        self.grand_total = flt((self.total_amount or 0) + self.total_taxes_and_charges, 2)
+        self.grand_total = flt((self.net_total or 0) + self.total_taxes_and_charges, 2)
+
+
+def get_net_total(total, discount_amount):
+    total, discount_amount = flt(total, 2), flt(discount_amount, 2)
+    if discount_amount < 0 or discount_amount > total:
+        frappe.throw(f"Discount Amount must be between 0 and the Total Amount ({total})")
+    return flt(total - discount_amount, 2)
 
 
 @frappe.whitelist()
