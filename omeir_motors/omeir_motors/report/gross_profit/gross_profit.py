@@ -71,16 +71,18 @@ class SubletGrossProfitGenerator(erpnext_gross_profit.GrossProfitGenerator):
 
     def load_sublet_rates(self):
         """Set `sublet_unit_cost` on sublet Sales Invoice rows from the Subcontract Invoices of the
-        invoice's Job Order. Several sublet jobs often share one item code, so each row is matched
-        to its own Subcontract Invoice line by description (and qty); rows left unmatched get the
-        average rate of the remaining lines."""
+        invoice's Job Order, net of each Subcontract Invoice's discount. Several sublet jobs often
+        share one item code, so each row is matched to its own Subcontract Invoice line by
+        description (and qty); rows left unmatched get the average rate of the remaining lines."""
         invoices = list({row.parent for row in self.si_list if row.parent})
         if not invoices:
             return
 
         subcontract_lines = defaultdict(list)
         for line in frappe.db.sql("""
-            SELECT si.name AS sales_invoice, sci.item_code, sci.description, sci.quantity, sci.amount
+            SELECT si.name AS sales_invoice, sci.item_code, sci.description, sci.quantity,
+                sci.amount * CASE WHEN IFNULL(sc.discount_amount, 0) > 0 AND sc.total_amount
+                    THEN (sc.total_amount - sc.discount_amount) / sc.total_amount ELSE 1 END AS amount
             FROM `tabSales Invoice` si
             LEFT JOIN `tabSales Invoice` against_si ON against_si.name = si.return_against
             JOIN `tabSubcontract Invoice Item` sci

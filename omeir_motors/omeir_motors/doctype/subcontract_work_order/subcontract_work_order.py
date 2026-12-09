@@ -5,8 +5,13 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import getdate, add_days
 
+from omeir_motors.omeir_motors.doctype.subcontract_invoice.subcontract_invoice import get_net_total
+
 
 class SubcontractWorkOrder(Document):
+    def validate(self):
+        self.net_total = get_net_total(self.total_currency, self.discount_amount)
+
     def on_submit(self):
         self.db_set("status", "To Receive and Bill")
 
@@ -39,6 +44,8 @@ def create_subcontract_invoice(docname):
     invoice.supplier_invoice_date = doc.supplier_invoice_date
     invoice.subcontract_work_order = doc.name
     invoice.custom_supplier_details = doc.custom_supplier_details
+    invoice.discount_amount = doc.discount_amount
+    invoice.narration = doc.narration
 
     total_qty = 0
     total_amt = 0
